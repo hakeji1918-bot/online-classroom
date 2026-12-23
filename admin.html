@@ -1,0 +1,69 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>پنل مدیریت</title><script src="./sync_config.js"></script>
+<style>:root{--bg:#090d16;--card:#121927;--border:rgba(255,255,255,.12);--text:#f3f6fc;--muted:#9aa7bd;--gold:#f59e0b;--gold2:#ea580c;--green:#10b981;--red:#ef4444}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--text);padding:16px 12px 60px}
+.wrap{max-width:1050px;margin:0 auto}.panel{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;margin-top:12px}
+.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+input{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:#090d16;color:var(--text)}
+.btn{padding:9px 13px;border-radius:12px;border:0;font-weight:700;cursor:pointer;font-size:13px}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#090d16}.btn-green{background:rgba(16,185,129,.2);color:#6ee7b7}.btn-red{background:rgba(239,68,68,.2);color:#fca5a5}
+.req{border:1px solid var(--border);border-radius:16px;padding:14px;margin-top:10px;display:grid;grid-template-columns:190px 1fr;gap:14px}
+@media(max-width:700px){.req{grid-template-columns:1fr}}img.rec{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:#050811}
+canvas{width:270px;height:270px;border-radius:50%;border:5px solid var(--gold)}.hidden{display:none}</style></head><body><div class="wrap">
+<section class="panel" id="lockBox"><h2>ورود مدیر</h2><div style="display:flex;gap:8px"><input id="admPass" type="password" placeholder="رمز مدیریت"/><button class="btn btn-gold" onclick="login()">ورود</button></div></section>
+<div id="admBody" class="hidden">
+<section class="panel"><h2>تنظیمات دوره</h2><div class="cfg-grid">
+<input id="cfgPrice" type="number" placeholder="قیمت هر کد"/><input id="cfgPrize" type="number" placeholder="جایزه"/>
+<input id="cfgCap" type="number" placeholder="ظرفیت"/><input id="cfgSchedule" placeholder="روز و ساعت"/></div>
+<button class="btn btn-green" style="margin-top:10px" onclick="saveCfg()">ذخیره تنظیمات</button></section>
+<section class="panel"><h2>درخواست‌ها و فیش‌ها</h2><div id="ordersBox"></div></section>
+<section class="panel" style="text-align:center"><h2>قرعه‌کشی زنده</h2><canvas id="wheel" width="540" height="540"></canvas><br>
+<button class="btn btn-gold" id="spinBtn" style="margin-top:10px" onclick="spin()">چرخاندن گردونه</button>
+<div id="winnerBox" style="margin-top:10px;font-weight:700"></div></section>
+</div></div><script>
+const ADMIN_HASH="9b86980ece148ce3836da832ac1764c31e2743fe0eaef350a30a973baefaef30",KEY="shayan_lottery_real_v1";
+let state={config:{price:100000,capacity:100,prize:1000000,schedule:"هر شب ساعت ۹",cardNumber:"6037701693373950",cardHolder:"زهرا احمدلو"},orders:[],taken:{},winner:null};
+let angle=0,spinning=false;
+const fmt=n=>Number(n||0).toLocaleString("fa-IR")+" تومان";
+const esc=s=>String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+async function sha256(b){const h=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(h)).map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function login(){if(await sha256(new TextEncoder().encode(admPass.value))!==ADMIN_HASH){alert("رمز اشتباه است");return;}lockBox.classList.add("hidden");admBody.classList.remove("hidden");load();}
+async function load(){
+  const cfg=window.CLASSROOM_SYNC||{};
+  if(cfg.supabaseUrl&&cfg.supabaseAnonKey){try{const r=await fetch(`${cfg.supabaseUrl}/rest/v1/${cfg.table}?id=eq.${encodeURIComponent(cfg.rowId)}&select=state`,{headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`}});if(r.ok){const rows=await r.json();if(rows[0]?.state)state=rows[0].state;}}catch{}}
+  try{const raw=localStorage.getItem(KEY);if(raw&&!(cfg.supabaseUrl&&cfg.supabaseAnonKey))state=JSON.parse(raw);}catch{}
+  cfgPrice.value=state.config.price;cfgPrize.value=state.config.prize;cfgCap.value=state.config.capacity;cfgSchedule.value=state.config.schedule;
+  renderOrders();drawWheel(angle);renderWinner();
+}
+async function saveState(){
+  localStorage.setItem(KEY,JSON.stringify(state));
+  const cfg=window.CLASSROOM_SYNC||{};
+  if(cfg.supabaseUrl&&cfg.supabaseAnonKey){try{await fetch(`${cfg.supabaseUrl}/rest/v1/${cfg.table}?on_conflict=id`,{method:"POST",headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id:cfg.rowId,state})});}catch{}}
+}
+async function saveCfg(){state.config.price=+cfgPrice.value||100000;state.config.prize=+cfgPrize.value||1000000;state.config.capacity=+cfgCap.value||100;state.config.schedule=cfgSchedule.value||"هر شب ساعت ۹";await saveState();alert("ذخیره شد");}
+function rebuildTaken(){const taken={};for(const o of [...state.orders].reverse()){if(o.status!=="approved")continue;for(const c of (o.codes||[]))taken[String(c)]={name:o.name,phone:o.phone,city:o.city||""};}state.taken=taken;}
+async function decide(id,act){const o=state.orders.find(x=>x.id===id);if(!o)return;const cnt=Math.max(1,+(document.getElementById("c_"+id)?.value||o.count||1));
+  if(act==="reject"){o.status="rejected";o.codes=[];rebuildTaken();await saveState();renderOrders();drawWheel(angle);return;}
+  const used=new Set(Object.keys(state.taken).map(Number));const codes=[];
+  for(let i=1;i<=state.config.capacity&&codes.length<cnt;i++)if(!used.has(i))codes.push(i);
+  o.status="approved";o.codes=codes;rebuildTaken();await saveState();renderOrders();drawWheel(angle);}
+function items(){return Object.entries(state.taken||{}).map(([code,info])=>({code:+code,...info}));}
+function drawWheel(a){const c=wheel,ctx=c.getContext("2d"),cx=270,cy=270,r=260;ctx.clearRect(0,0,540,540);const arr=items();
+  if(!arr.length){ctx.fillStyle="#1e293b";ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="24px sans-serif";ctx.textAlign="center";ctx.fillText("کدی نیست",cx,cy);return;}
+  const step=Math.PI*2/arr.length,pal=["#f59e0b","#ea580c","#0ea5e9","#10b981","#8b5cf6"];
+  arr.forEach((it,i)=>{const s=a+i*step,e=s+step;ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,s,e);ctx.closePath();ctx.fillStyle=pal[i%pal.length];ctx.fill();
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(s+step/2);ctx.fillStyle="#090d16";ctx.font="bold 20px sans-serif";ctx.textAlign="right";ctx.fillText(`#${it.code} ${it.name}`,r-16,6);ctx.restore();});}
+function spin(){if(spinning)return;const arr=items();if(!arr.length){alert("ابتدا ثبت کنید");return;}spinning=true;
+  const win=arr[Math.floor(Math.random()*arr.length)],start=angle,end=start+Math.PI*2*6+Math.random()*Math.PI*2,t0=performance.now();
+  function f(t){const p=Math.min(1,(t-t0)/3800);angle=start+(end-start)*(1-Math.pow(1-p,3));drawWheel(angle);
+    if(p<1)requestAnimationFrame(f);else{state.winner={...win,prize:state.config.prize,at:new Date().toLocaleString("fa-IR")};saveState();renderWinner();spinning=false;}}
+  requestAnimationFrame(f);}
+function renderWinner(){winnerBox.textContent=state.winner?`🏆 برنده: ${state.winner.name} | کد #${state.winner.code} | ${state.winner.phone} | ${fmt(state.winner.prize)}`:"";}
+function renderOrders(){ordersBox.innerHTML=state.orders.map(o=>`<div class="req">
+  <div>${o.imgData?`<img class="rec" src="${o.imgData}"/>`:""}</div>
+  <div><strong>${esc(o.name)}</strong> — ${esc(o.phone)} — ${esc(o.city||"")}<br>
+  <small>${esc(o.tracking)} | وضعیت: ${o.status} ${(o.codes||[]).join(",")}</small><br><br>
+  تعداد: <input id="c_${o.id}" type="number" value="${o.count}" style="width:80px;display:inline-block"/>
+  <button class="btn btn-green" onclick="decide(${o.id},'approve')">ثبت کن</button>
+  <button class="btn btn-red" onclick="decide(${o.id},'reject')">رد</button></div></div>`).join("");}
+</script></body></html>

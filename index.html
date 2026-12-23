@@ -1,0 +1,84 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ثبت‌نام قرعه‌کشی @_chooke_khoob_</title><script src="./sync_config.js"></script>
+<style>:root{--bg:#090d16;--card:#121927;--border:rgba(255,255,255,.12);--text:#f3f6fc;--muted:#9aa7bd;--gold:#f59e0b;--gold2:#ea580c;--green:#10b981}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--text);padding:16px 12px 60px}
+.wrap{max-width:960px;margin:0 auto}.panel,.hero,.stat{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px}.stat .k{color:var(--muted);font-size:12px}.stat .v{font-size:17px;font-weight:800;margin-top:4px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+input{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:#090d16;color:var(--text)}
+.btn{padding:10px 14px;border-radius:12px;border:0;font-weight:700;cursor:pointer;text-decoration:none;font-size:13px;display:inline-block}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#090d16}.btn-green{background:rgba(16,185,129,.2);color:#6ee7b7;border:1px solid rgba(16,185,129,.4)}
+.pay-box{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:14px;padding:12px;margin-top:10px;font-size:13px;line-height:1.9}
+.codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px;max-height:300px;overflow:auto}
+.code{padding:8px;text-align:center;border-radius:10px;border:1px solid var(--border);font-size:12px}.taken{background:rgba(239,68,68,.16);color:#fca5a5}</style></head><body><div class="wrap">
+<section class="hero"><h1>ثبت‌نام قرعه‌کشی @_chooke_khoob_</h1><p id="heroSub" style="color:var(--muted)"></p>
+<div class="pay-box">💳 <strong>ابتدا مبلغ را به شماره کارت واریز کنید، سپس عکس فیش را در فرم زیر بفرستید:</strong><br>
+شماره کارت: <strong id="vCard">6037701693373950</strong> — به نام: <strong id="vHolder">زهرا احمدلو</strong></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+<a class="btn btn-gold" href="https://rubika.ir/joing/BCCFGDBBD0RFJSDTSZSLWQZEVGPGIUDZ" target="_blank" rel="noopener">گروه روبیکا</a>
+<button class="btn btn-green" onclick="copyCard()">کپی شماره کارت</button>
+</div></section>
+<section class="grid">
+<div class="stat"><div class="k">جایزه</div><div class="v" id="vPrize">-</div></div>
+<div class="stat"><div class="k">قیمت هر کد</div><div class="v" id="vPrice">-</div></div>
+<div class="stat"><div class="k">باقی‌مانده</div><div class="v" id="vRem">-</div></div>
+<div class="stat"><div class="k">زمان قرعه‌کشی</div><div class="v" id="vTime">-</div></div>
+</section>
+<section class="panel"><h2>ثبت درخواست و عکس فیش (اجباری)</h2>
+<div class="form-grid"><input id="fName" placeholder="نام و نام خانوادگی"/><input id="fPhone" placeholder="شماره تلفن"/><input id="fCity" placeholder="شهر"/><input id="fCount" type="number" min="1" value="1" oninput="calcTotal()"/></div>
+<div style="margin-top:10px"><input id="fFile" type="file" accept="image/*" required/></div>
+<p id="fTotal" style="color:var(--muted)"></p>
+<button class="btn btn-gold" onclick="submitOrder()">ثبت درخواست و فیش</button>
+<div id="lastTracking" style="margin-top:8px;font-size:12px;color:#93c5fd"></div></section>
+<section class="panel"><h2>وضعیت کدها</h2><input id="qCode" placeholder="جستجوی کد یا نام" oninput="renderCodes()"/><div class="codes" id="codesBox"></div></section>
+</div><script>
+const KEY="shayan_lottery_real_v1";
+let state={config:{price:100000,capacity:100,prize:1000000,schedule:"هر شب ساعت ۹",cardNumber:"6037701693373950",cardHolder:"زهرا احمدلو"},orders:[],taken:{},winner:null};
+const fmt=n=>Number(n||0).toLocaleString("fa-IR")+" تومان";
+const esc=s=>String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+function copyCard(){navigator.clipboard?.writeText(state.config.cardNumber||"6037701693373950").catch(()=>{});alert("شماره کارت کپی شد؛ پس از واریز عکس فیش را بفرستید.");}
+async function loadState(){
+  const cfg=window.CLASSROOM_SYNC||{};
+  if(cfg.supabaseUrl&&cfg.supabaseAnonKey){
+    try{const r=await fetch(`${cfg.supabaseUrl}/rest/v1/${cfg.table}?id=eq.${encodeURIComponent(cfg.rowId)}&select=state`,{headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`}});if(r.ok){const rows=await r.json();if(rows[0]?.state){state=rows[0].state;render();return;}}}catch{}
+  }
+  try{const raw=localStorage.getItem(KEY);if(raw)state=JSON.parse(raw);}catch{}
+  render();
+}
+async function pushState(){
+  localStorage.setItem(KEY,JSON.stringify(state));
+  const cfg=window.CLASSROOM_SYNC||{};
+  if(cfg.supabaseUrl&&cfg.supabaseAnonKey){
+    try{await fetch(`${cfg.supabaseUrl}/rest/v1/${cfg.table}?on_conflict=id`,{method:"POST",headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id:cfg.rowId,state})});}catch{}
+  }
+}
+function calcTotal(){fTotal.textContent="مبلغ قابل پرداخت (ابتدا به کارت واریز کنید): "+fmt(Math.max(1,Number(fCount.value||1))*state.config.price)}
+async function submitOrder(){
+  const name=fName.value.trim(),phone=fPhone.value.trim(),city=fCity.value.trim(),count=Math.max(1,Number(fCount.value||1));
+  const file=fFile.files&&fFile.files[0];
+  if(!name||!phone||!file){alert("نام، شماره تلفن و عکس فیش واریزی اجباری است.");return;}
+  const imgData=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});
+  const tracking="TRK-"+Date.now().toString().slice(-6);
+  state.orders.unshift({id:Date.now(),tracking,name,phone,city,count,price:state.config.price,total:count*state.config.price,fileName:file.name,imgData,status:"pending",codes:[],date:new Date().toLocaleString("fa-IR")});
+  await pushState();fFile.value="";lastTracking.textContent="ثبت شد ✅ رهگیری: "+tracking;render();
+}
+function renderCodes(){
+  const q=qCode.value.trim().toLowerCase();codesBox.innerHTML="";
+  for(let i=1;i<=state.config.capacity;i++){
+    const info=state.taken[String(i)],taken=Boolean(info),owner=taken?(info.name||""):"";
+    if(q&&!(String(i)===q||owner.toLowerCase().includes(q)))continue;
+    const d=document.createElement("div");d.className="code"+(taken?" taken":"");
+    d.innerHTML=taken?`${i} ✕<br><small>${esc(owner)}</small>`:`${i}<br><small style="color:#64748b">آزاد</small>`;
+    codesBox.appendChild(d);
+  }
+}
+function render(){
+  const rem=Math.max(0,state.config.capacity-Object.keys(state.taken||{}).length);
+  vPrize.textContent=fmt(state.config.prize);vPrice.textContent=fmt(state.config.price);
+  vRem.textContent=`${rem} از ${state.config.capacity}`;vTime.textContent=state.config.schedule;
+  vCard.textContent=state.config.cardNumber||"6037701693373950";vHolder.textContent=state.config.cardHolder||"زهرا احمدلو";
+  heroSub.textContent=`جایزه ${fmt(state.config.prize)} — ظرفیت ${state.config.capacity} — ${state.config.schedule}`;
+  calcTotal();renderCodes();
+}
+loadState();setInterval(loadState,5000);
+</script></body></html>
